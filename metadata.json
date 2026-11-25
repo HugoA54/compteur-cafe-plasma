@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Hugo"
+            }
+        ],
+        "Category": "Utilities",
+        "Description": "Un clic par café. Il te prévient quand tu abuses.",
+        "Icon": "coffee",
+        "Id": "fr.hugo.cafe",
+        "License": "GPL-3.0+",
+        "Name": "Compteur de café",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
