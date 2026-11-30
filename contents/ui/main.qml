@@ -34,6 +34,17 @@ PlasmoidItem {
     }
     function remove() { if (count > 0) setCount(count - 1) }
 
+    function message(n) {
+        if (n === 0) return "Pas encore de café ? Courageux."
+        if (n === 1) return "La journée peut commencer ☀️"
+        if (n === 2) return "Ça carbure !"
+        if (n < limit) return "Tu vibres un peu là…"
+        if (n === limit) return "Limite atteinte. On s'arrête là ?"
+        if (n <= limit + 2) return "⚠️ Tes mains tremblent. Pose ce café."
+        if (n <= limit + 5) return "Tu vois les sons maintenant ?"
+        return "Le café coule dans tes veines 🩸"
+    }
+
     Timer {
         interval: 60000; running: true; repeat: true
         onTriggered: root.today = root.dayKey(new Date())
@@ -41,7 +52,7 @@ PlasmoidItem {
 
     Plasmoid.icon: "coffee"
     toolTipMainText: "☕ " + count + (count > 1 ? " cafés" : " café") + " aujourd'hui"
-    toolTipSubText: "Clic : +1 café · Clic molette : −1"
+    toolTipSubText: message(count) + "\nClic : +1 café · Clic molette : −1"
 
     compactRepresentation: MouseArea {
         id: compact
