@@ -31,6 +31,10 @@ PlasmoidItem {
     function add() {
         const n = count + 1
         setCount(n)
+        if (n === limit + 1)
+            notify("☕ Alerte café", "C'est ton " + n + "e café aujourd'hui. Pose cette tasse doucement…")
+        else if (n === limit + 4)
+            notify("☕☕☕ Alerte rouge", n + " cafés. Tu entends les couleurs maintenant ?")
     }
     function remove() { if (count > 0) setCount(count - 1) }
 
@@ -43,6 +47,16 @@ PlasmoidItem {
         if (n <= limit + 2) return "⚠️ Tes mains tremblent. Pose ce café."
         if (n <= limit + 5) return "Tu vois les sons maintenant ?"
         return "Le café coule dans tes veines 🩸"
+    }
+
+    P5Support.DataSource {
+        id: exec
+        engine: "executable"
+        onNewData: (source, data) => disconnectSource(source)
+    }
+    function q(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'" }
+    function notify(title, body) {
+        exec.connectSource("notify-send -a 'Compteur de café' -i coffee " + q(title) + " " + q(body) + " # " + Date.now())
     }
 
     Timer {
