@@ -88,4 +88,48 @@ PlasmoidItem {
             }
         }
     }
+
+    fullRepresentation: ColumnLayout {
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 18
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 15
+        spacing: Kirigami.Units.smallSpacing
+
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.largeSpacing
+            Text {
+                text: "☕"
+                font.family: "Noto Color Emoji"
+                font.pixelSize: Kirigami.Units.gridUnit * 2.5
+            }
+            Kirigami.Heading {
+                text: "× " + root.count
+                level: 1
+                font.pixelSize: Kirigami.Units.gridUnit * 2.2
+                color: root.count > root.limit ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+            }
+        }
+        PlasmaComponents.Label {
+            Layout.alignment: Qt.AlignHCenter
+            text: root.message(root.count)
+            opacity: 0.8
+        }
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: Kirigami.Units.smallSpacing
+            PlasmaComponents.Button {
+                icon.name: "list-remove"
+                text: "−1"
+                enabled: root.count > 0
+                onClicked: root.remove()
+            }
+            PlasmaComponents.Button {
+                icon.name: "list-add"
+                text: "Un café !"
+                onClicked: root.add()
+            }
+        }
+
+    }
 }
