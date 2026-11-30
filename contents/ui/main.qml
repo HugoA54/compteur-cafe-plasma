@@ -50,6 +50,23 @@ PlasmoidItem {
         onTriggered: root.today = root.dayKey(new Date())
     }
 
+    readonly property var week: {
+        const days = ["D", "L", "M", "M", "J", "V", "S"]
+        const out = []
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date(Date.now() - i * 86400000)
+            const k = dayKey(d)
+            out.push({ label: i === 0 ? "Auj." : days[d.getDay()], value: history[k] || 0, isToday: i === 0 })
+        }
+        return out
+    }
+    readonly property int weekTotal: week.reduce((a, d) => a + d.value, 0)
+    readonly property int record: {
+        let m = 0
+        for (const k in history) m = Math.max(m, history[k])
+        return m
+    }
+
     Plasmoid.icon: "coffee"
     toolTipMainText: "☕ " + count + (count > 1 ? " cafés" : " café") + " aujourd'hui"
     toolTipSubText: message(count) + "\nClic : +1 café · Clic molette : −1"
@@ -131,5 +148,73 @@ PlasmoidItem {
             }
         }
 
+        Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing }
+
+        PlasmaComponents.Label {
+            text: "7 derniers jours"
+            font.bold: true
+        }
+        RowLayout {
+            id: chart
+            Layout.fillWidth: true
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 5
+            spacing: Kirigami.Units.smallSpacing
+            readonly property int maxVal: Math.max(root.limit, ...root.week.map(d => d.value))
+
+            Repeater {
+                model: root.week
+                delegate: ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 2
+                    PlasmaComponents.Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: modelData.value || ""
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        opacity: 0.8
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Math.min(parent.width, Kirigami.Units.gridUnit * 1.4)
+                            height: Math.max(2, parent.height * modelData.value / chart.maxVal)
+                            radius: 3
+                            color: modelData.value > root.limit ? Kirigami.Theme.negativeTextColor
+                                 : modelData.isToday ? Kirigami.Theme.highlightColor
+                                 : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.3)
+                            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                        }
+                    }
+                    PlasmaComponents.Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: modelData.label
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font.bold: modelData.isToday
+                    }
+                }
+            }
+        }
+
+        GridLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: Kirigami.Units.smallSpacing
+            columns: 2
+            PlasmaComponents.Label { text: "Total de la semaine"; opacity: 0.7 }
+            PlasmaComponents.Label { text: root.weekTotal + " ☕"; Layout.alignment: Qt.AlignRight }
+            PlasmaComponents.Label { text: "Moyenne par jour"; opacity: 0.7 }
+            PlasmaComponents.Label { text: (root.weekTotal / 7).toFixed(1); Layout.alignment: Qt.AlignRight }
+            PlasmaComponents.Label { text: "Record"; opacity: 0.7 }
+            PlasmaComponents.Label { text: root.record + " ☕ en un jour"; Layout.alignment: Qt.AlignRight }
+            PlasmaComponents.Label { text: "Limite par jour"; opacity: 0.7 }
+            PlasmaComponents.SpinBox {
+                Layout.alignment: Qt.AlignRight
+                from: 1; to: 15
+                value: root.limit
+                onValueModified: Plasmoid.configuration.dailyLimit = value
+            }
+        }
     }
 }
