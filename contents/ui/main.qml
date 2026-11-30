@@ -31,12 +31,15 @@ PlasmoidItem {
     function add() {
         const n = count + 1
         setCount(n)
+        bump()
         if (n === limit + 1)
             notify("☕ Alerte café", "C'est ton " + n + "e café aujourd'hui. Pose cette tasse doucement…")
         else if (n === limit + 4)
             notify("☕☕☕ Alerte rouge", n + " cafés. Tu entends les couleurs maintenant ?")
     }
     function remove() { if (count > 0) setCount(count - 1) }
+
+    signal bump()
 
     function message(n) {
         if (n === 0) return "Pas encore de café ? Courageux."
@@ -118,6 +121,15 @@ PlasmoidItem {
             else root.add()
         }
 
+        Connections {
+            target: root
+            function onBump() {
+                cupAnim.restart()
+                plusOne.y = 0
+                plusAnim.restart()
+            }
+        }
+
         Row {
             id: row
             anchors.centerIn: parent
@@ -128,6 +140,22 @@ PlasmoidItem {
                 text: "☕"
                 font.family: "Noto Color Emoji"
                 font.pixelSize: Math.max(12, Math.round(compact.height * 0.5))
+                transformOrigin: Item.Bottom
+                SequentialAnimation {
+                    id: cupAnim
+                    NumberAnimation { target: cup; property: "rotation"; to: -18; duration: 90 }
+                    NumberAnimation { target: cup; property: "rotation"; to: 14; duration: 140 }
+                    NumberAnimation { target: cup; property: "rotation"; to: 0; duration: 200; easing.type: Easing.OutBack }
+                }
+                SequentialAnimation {
+                    running: compact.over
+                    loops: Animation.Infinite
+                    onStopped: cup.x = 0
+                    NumberAnimation { target: cup; property: "x"; to: -1.5; duration: 40 }
+                    NumberAnimation { target: cup; property: "x"; to: 1.5; duration: 40 }
+                    NumberAnimation { target: cup; property: "x"; to: 0; duration: 40 }
+                    PauseAnimation { duration: 600 }
+                }
             }
             PlasmaComponents.Label {
                 anchors.verticalCenter: parent.verticalCenter
@@ -135,6 +163,24 @@ PlasmoidItem {
                 font.bold: true
                 font.features: { "tnum": 1 }
                 color: compact.over ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+            }
+        }
+
+        PlasmaComponents.Label {
+            id: plusOne
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "+1"
+            font.bold: true
+            color: Kirigami.Theme.positiveTextColor
+            opacity: 0
+            ParallelAnimation {
+                id: plusAnim
+                NumberAnimation { target: plusOne; property: "y"; from: compact.height * 0.3; to: -compact.height * 0.1; duration: 700; easing.type: Easing.OutCubic }
+                SequentialAnimation {
+                    NumberAnimation { target: plusOne; property: "opacity"; to: 1; duration: 120 }
+                    PauseAnimation { duration: 300 }
+                    NumberAnimation { target: plusOne; property: "opacity"; to: 0; duration: 280 }
+                }
             }
         }
     }
