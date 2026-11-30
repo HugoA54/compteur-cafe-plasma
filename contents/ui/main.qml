@@ -71,6 +71,25 @@ PlasmoidItem {
     toolTipMainText: "☕ " + count + (count > 1 ? " cafés" : " café") + " aujourd'hui"
     toolTipSubText: message(count) + "\nClic : +1 café · Clic molette : −1"
 
+    Plasmoid.contextualActions: [
+        PlasmaCore.Action {
+            text: "Retirer un café"
+            icon.name: "list-remove"
+            enabled: root.count > 0
+            onTriggered: root.remove()
+        },
+        PlasmaCore.Action {
+            text: "Statistiques"
+            icon.name: "office-chart-bar"
+            onTriggered: root.expanded = true
+        },
+        PlasmaCore.Action {
+            text: "Remettre à zéro aujourd'hui"
+            icon.name: "edit-reset"
+            onTriggered: root.setCount(0)
+        }
+    ]
+
     compactRepresentation: MouseArea {
         id: compact
         readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
