@@ -744,6 +744,24 @@ PlasmoidItem {
                             }))
                             maxVal: Math.max(1, ...(root.stats.distribution || []).map(d => d.days))
                         }
+
+                        SectionTitle { text: "Séries" }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: Kirigami.Units.smallSpacing
+                            rowSpacing: Kirigami.Units.smallSpacing
+                            StatCard {
+                                title: "Jours d'affilée avec café"
+                                value: root.plural(root.stats.coffeeStreak, "jour")
+                                sub: "record : " + root.plural(root.stats.bestCoffeeStreak, "jour")
+                            }
+                            StatCard {
+                                title: "Sans dépasser la limite"
+                                value: root.plural(root.stats.currentOk, "jour")
+                                sub: "record : " + root.plural(root.stats.bestOk, "jour")
+                            }
+                        }
                     }
                 }
             }
