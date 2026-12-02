@@ -15,6 +15,7 @@ PlasmoidItem {
     readonly property int limit: Plasmoid.configuration.dailyLimit
     property string today: dayKey(new Date())
     readonly property int count: history[today] || 0
+    readonly property var stats: { root.today; return Stats.compute(history, times, limit, new Date()) }
 
     function parse(s) {
         try { return JSON.parse(s) || {} } catch (e) { return {} }
@@ -118,7 +119,7 @@ PlasmoidItem {
         PlasmaCore.Action {
             text: "Statistiques"
             icon.name: "office-chart-bar"
-            onTriggered: root.expanded = true
+            onTriggered: { root.page = 1; root.expanded = true }
         },
         PlasmaCore.Action {
             text: "Remettre à zéro aujourd'hui"
@@ -201,6 +202,56 @@ PlasmoidItem {
                     PauseAnimation { duration: 300 }
                     NumberAnimation { target: plusOne; property: "opacity"; to: 0; duration: 280 }
                 }
+            }
+        }
+    }
+
+    // ───────────── Briques du tableau de bord ─────────────
+
+    component SectionTitle: Kirigami.Heading {
+        level: 4
+        Layout.fillWidth: true
+        Layout.topMargin: Kirigami.Units.largeSpacing
+    }
+
+    component StatCard: Rectangle {
+        property string title
+        property string value
+        property string sub
+        property color valueColor: Kirigami.Theme.textColor
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1   // cartes de largeur égale
+        implicitHeight: cardCol.implicitHeight + Kirigami.Units.largeSpacing * 2
+        radius: 6
+        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
+        ColumnLayout {
+            id: cardCol
+            anchors.fill: parent
+            anchors.margins: Kirigami.Units.largeSpacing
+            spacing: 0
+            PlasmaComponents.Label {
+                Layout.fillWidth: true
+                text: title
+                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                opacity: 0.7
+                elide: Text.ElideRight
+            }
+            PlasmaComponents.Label {
+                Layout.fillWidth: true
+                text: value
+                font.bold: true
+                font.pixelSize: Kirigami.Units.gridUnit * 1.3
+                font.features: { "tnum": 1 }
+                color: valueColor
+                elide: Text.ElideRight
+            }
+            PlasmaComponents.Label {
+                Layout.fillWidth: true
+                visible: sub !== ""
+                text: sub
+                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                opacity: 0.6
+                wrapMode: Text.WordWrap
             }
         }
     }
@@ -302,82 +353,184 @@ PlasmoidItem {
         }
     }
 
+    // ───────────── Popup ─────────────
+
+    property int page: 0
+
     fullRepresentation: ColumnLayout {
-        Layout.preferredWidth: Kirigami.Units.gridUnit * 18
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 15
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 24
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 30
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 18
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 20
         spacing: Kirigami.Units.smallSpacing
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            Layout.topMargin: Kirigami.Units.largeSpacing
-            spacing: Kirigami.Units.largeSpacing
-            Text {
-                text: "☕"
-                font.family: "Noto Color Emoji"
-                font.pixelSize: Kirigami.Units.gridUnit * 2.5
-            }
-            Kirigami.Heading {
-                text: "× " + root.count
-                level: 1
-                font.pixelSize: Kirigami.Units.gridUnit * 2.2
-                color: root.count > root.limit ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-            }
-        }
-        PlasmaComponents.Label {
-            Layout.alignment: Qt.AlignHCenter
-            text: root.message(root.count)
-            opacity: 0.8
-        }
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            Layout.topMargin: Kirigami.Units.smallSpacing
-            PlasmaComponents.Button {
-                icon.name: "list-remove"
-                text: "−1"
-                enabled: root.count > 0
-                onClicked: root.remove()
-            }
-            PlasmaComponents.Button {
-                icon.name: "list-add"
-                text: "Un café !"
-                onClicked: root.add()
-            }
-        }
 
-        Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing }
-
-        PlasmaComponents.Label {
-            text: "7 derniers jours"
-            font.bold: true
-        }
-        Bars {
-            model: root.week.map(d => ({
-                value: d.value, axis: d.label, strong: d.isToday, over: d.value > root.limit,
-                tip: root.plural(d.value, "café")
-            }))
-            maxVal: Math.max(root.limit + 1, ...root.week.map(d => d.value))
-            refs: [{ value: root.limit, label: "limite " + root.limit, color: Kirigami.Theme.negativeTextColor }]
-        }
-
-        GridLayout {
+        PlasmaComponents.TabBar {
+            id: tabs
             Layout.fillWidth: true
-            Layout.topMargin: Kirigami.Units.smallSpacing
-            columns: 2
-            PlasmaComponents.Label { text: "Total de la semaine"; opacity: 0.7; Layout.fillWidth: true }
-            PlasmaComponents.Label { text: root.weekTotal + " ☕"; Layout.alignment: Qt.AlignRight }
-            PlasmaComponents.Label { text: "Moyenne par jour (sans les 0)"; opacity: 0.7 }
-            PlasmaComponents.Label {
-                readonly property int active: root.week.filter(d => d.value > 0).length
-                text: active ? root.fmt(root.weekTotal / active) : "—"
-                Layout.alignment: Qt.AlignRight
+            currentIndex: root.page
+            onCurrentIndexChanged: root.page = currentIndex
+            PlasmaComponents.TabButton { text: "Aujourd'hui"; icon.name: "coffee" }
+            PlasmaComponents.TabButton { text: "Statistiques"; icon.name: "office-chart-bar" }
+        }
+
+        StackLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            currentIndex: tabs.currentIndex
+
+            // ── Onglet « Aujourd'hui »
+            ColumnLayout {
+                spacing: Kirigami.Units.smallSpacing
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: Kirigami.Units.largeSpacing
+                    spacing: Kirigami.Units.largeSpacing
+                    Text {
+                        text: "☕"
+                        font.family: "Noto Color Emoji"
+                        font.pixelSize: Kirigami.Units.gridUnit * 2.5
+                    }
+                    Kirigami.Heading {
+                        text: "× " + root.count
+                        level: 1
+                        font.pixelSize: Kirigami.Units.gridUnit * 2.2
+                        color: root.count > root.limit ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                    }
+                }
+                PlasmaComponents.Label {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: root.message(root.count)
+                    opacity: 0.8
+                }
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: Kirigami.Units.smallSpacing
+                    PlasmaComponents.Button {
+                        icon.name: "list-remove"
+                        text: "−1"
+                        enabled: root.count > 0
+                        onClicked: root.remove()
+                    }
+                    PlasmaComponents.Button {
+                        icon.name: "list-add"
+                        text: "Un café !"
+                        onClicked: root.add()
+                    }
+                }
+
+                Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing }
+
+                PlasmaComponents.Label {
+                    text: "7 derniers jours"
+                    font.bold: true
+                }
+                Bars {
+                    model: root.week.map(d => ({
+                        value: d.value, axis: d.label, strong: d.isToday, over: d.value > root.limit,
+                        tip: root.plural(d.value, "café")
+                    }))
+                    maxVal: Math.max(root.limit + 1, ...root.week.map(d => d.value))
+                    refs: [{ value: root.limit, label: "limite " + root.limit, color: Kirigami.Theme.negativeTextColor }]
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: Kirigami.Units.smallSpacing
+                    columns: 2
+                    PlasmaComponents.Label { text: "Total de la semaine"; opacity: 0.7; Layout.fillWidth: true }
+                    PlasmaComponents.Label { text: root.weekTotal + " ☕"; Layout.alignment: Qt.AlignRight }
+                    PlasmaComponents.Label { text: "Moyenne par jour (sans les 0)"; opacity: 0.7 }
+                    PlasmaComponents.Label {
+                        readonly property int active: root.week.filter(d => d.value > 0).length
+                        text: active ? root.fmt(root.weekTotal / active) : "—"
+                        Layout.alignment: Qt.AlignRight
+                    }
+                    PlasmaComponents.Label { text: "Record"; opacity: 0.7 }
+                    PlasmaComponents.Label { text: root.record + " ☕ en un jour"; Layout.alignment: Qt.AlignRight }
+                    PlasmaComponents.Label { text: "Limite par jour"; opacity: 0.7 }
+                    PlasmaComponents.SpinBox {
+                        Layout.alignment: Qt.AlignRight
+                        from: 1; to: 15
+                        value: root.limit
+                        onValueModified: Plasmoid.configuration.dailyLimit = value
+                    }
+                }
+                Item { Layout.fillHeight: true }
             }
-            PlasmaComponents.Label { text: "Record"; opacity: 0.7 }
-            PlasmaComponents.Label { text: root.record + " ☕ en un jour"; Layout.alignment: Qt.AlignRight }
-            PlasmaComponents.Label { text: "Limite par jour"; opacity: 0.7 }
-            PlasmaComponents.SpinBox {
-                Layout.alignment: Qt.AlignRight
-                from: 1; to: 15
-                value: root.limit
-                onValueModified: Plasmoid.configuration.dailyLimit = value
+
+            // ── Onglet « Statistiques »
+            PlasmaComponents.ScrollView {
+                id: statsView
+                contentWidth: availableWidth
+                readonly property int cols: availableWidth > Kirigami.Units.gridUnit * 30 ? 3 : 2
+
+                ColumnLayout {
+                    width: statsView.availableWidth
+                    spacing: Kirigami.Units.smallSpacing
+
+                    PlasmaComponents.Label {
+                        Layout.fillWidth: true
+                        Layout.topMargin: Kirigami.Units.gridUnit * 3
+                        visible: root.stats.empty
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: "Pas encore de données.\nBois un café, on en reparle ☕"
+                        opacity: 0.7
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: !root.stats.empty
+                        spacing: Kirigami.Units.smallSpacing
+
+                        PlasmaComponents.Label {
+                            Layout.fillWidth: true
+                            text: "Depuis le " + root.stats.sinceLabel + " · " + root.plural(root.stats.tracked, "jour") + " suivi" + (root.stats.tracked > 1 ? "s" : "")
+                            opacity: 0.7
+                            wrapMode: Text.WordWrap
+                        }
+
+                        SectionTitle { text: "Vue d'ensemble"; Layout.topMargin: Kirigami.Units.smallSpacing }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: statsView.cols
+                            columnSpacing: Kirigami.Units.smallSpacing
+                            rowSpacing: Kirigami.Units.smallSpacing
+                            StatCard {
+                                title: "Total"
+                                value: root.stats.total + " ☕"
+                                sub: "≈ " + root.fmt(root.stats.caffeineTotalG) + " g de caféine"
+                            }
+                            StatCard {
+                                title: "Moyenne par jour"
+                                value: root.fmt(root.stats.avgActive)
+                                sub: "sans les jours à 0\n" + root.fmt(root.stats.avgAll) + " en comptant tout"
+                            }
+                            StatCard {
+                                title: "Moyenne par semaine"
+                                value: root.fmt(root.stats.avgWeek)
+                                sub: root.stats.tracked < 7 ? "projection sur " + root.plural(root.stats.tracked, "jour") : "sur " + root.fmt(root.stats.tracked / 7) + " semaines"
+                            }
+                            StatCard {
+                                title: "Jours avec café"
+                                value: root.stats.activeDays + " / " + root.stats.tracked
+                                sub: root.plural(root.stats.zeroDays, "jour") + " sans café (" + Math.round(root.stats.zeroDays / root.stats.tracked * 100) + " %)"
+                            }
+                            StatCard {
+                                title: "Record"
+                                value: root.plural(root.stats.record, "café")
+                                sub: "le " + root.stats.recordLabel
+                            }
+                            StatCard {
+                                title: "Limite dépassée"
+                                value: root.plural(root.stats.overDays, "jour")
+                                valueColor: root.stats.overDays > 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                                sub: root.stats.overPct + " % des jours (limite : " + root.stats.limit + ")"
+                            }
+                        }
+                    }
+                }
             }
         }
     }
