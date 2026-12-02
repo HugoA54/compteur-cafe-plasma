@@ -10,6 +10,9 @@
     <entry name="times" type="String">
       <default>{}</default>
     </entry>
+    <entry name="drinks" type="String">
+      <default>{}</default>
+    </entry>
     <entry name="dailyLimit" type="Int">
       <default>4</default>
     </entry>

@@ -4,7 +4,8 @@ Un widget KDE Plasma 6 pour compter tes cafés de la journée. Un clic par café
 
 ## Fonctionnalités
 
-- **Un clic = un café** (clic molette pour −1), avec animations
+- **Un clic = un café** (clic molette pour annuler le dernier ajout), avec animations
+- **Autres boissons** (Monster, Red Bull, Coca, thé ou n'importe quel nombre de mg) : la caféine est convertie toute seule en équivalent café (80 mg = 1 café)
 - **Messages qui évoluent** selon le nombre de cafés bus
 - **Notification** quand tu dépasses ta limite du jour (4 par défaut)
 - **Menu clic droit** : retirer un café, statistiques, remise à zéro
@@ -15,7 +16,7 @@ Un widget KDE Plasma 6 pour compter tes cafés de la journée. Un clic par café
   - répartition par jour de la semaine et par nombre de cafés
   - séries de jours avec café et sans dépasser la limite
   - horaires : premier et dernier café, heure de pointe
-  - estimation de la caféine consommée (≈ 80 mg par café)
+  - estimation de la caféine consommée (≈ 80 mg par café, mg réels pour les autres boissons)
 
 ## Installation
 

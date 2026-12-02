@@ -29,13 +29,34 @@ function toMinutes(s) {
     return p[0] * 60 + (p[1] || 0)
 }
 function sum(a) { return a.reduce((x, y) => x + y, 0) }
+function round1(x) { return Math.round(x * 10) / 10 }
 function pctChange(now, before) {
     if (before === 0) return now === 0 ? 0 : null   // null = pas de base de comparaison
     return Math.round((now - before) / before * 100)
 }
 
-function compute(history, times, limit, now) {
+// Autres boissons (Monster, Red Bull…) saisies en mg de caféine :
+// { "AAAA-MM-JJ": [{ t: "HH:MM", mg: 160, n: "Monster", after: <cafés déjà comptés> }] }
+function mgPerCup() { return MG_PER_CUP }
+function mgToCups(mg) { return round1((Number(mg) || 0) / MG_PER_CUP) }
+function drinksMg(list) { return sum((list || []).map(d => Number(d.mg) || 0)) }
+
+// Cafés + boissons converties en équivalent café, jour par jour
+function merge(history, drinks) {
+    const out = {}
+    Object.keys(history || {}).forEach(k => out[k] = Number(history[k]) || 0)
+    Object.keys(drinks || {}).forEach(k => {
+        const mg = drinksMg(drinks[k])
+        if (mg > 0) out[k] = round1((out[k] || 0) + mg / MG_PER_CUP)
+    })
+    return out
+}
+
+function compute(cupsHistory, times, limit, now, drinks) {
     now = now || new Date()
+    drinks = drinks || {}
+    const history = merge(cupsHistory, drinks)
+    const mgOf = k => (Number((cupsHistory || {})[k]) || 0) * MG_PER_CUP + drinksMg(drinks[k])
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
     const keys = Object.keys(history || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort()
     if (keys.length === 0) {   // même forme que d'habitude, tout à 0
@@ -56,7 +77,8 @@ function compute(history, times, limit, now) {
     const val = d => byKey[dayKey(d)] || 0
 
     const tracked = days.length
-    const total = sum(days.map(d => d.value))
+    const total = round1(sum(days.map(d => d.value)))
+    const totalMg = sum(days.map(d => mgOf(d.key)))
     const active = days.filter(d => d.value > 0)
     const activeDays = active.length
     const avgActive = activeDays ? total / activeDays : 0
@@ -82,10 +104,11 @@ function compute(history, times, limit, now) {
     run = 0
     days.forEach(d => { run = d.value > 0 ? run + 1 : 0; bestCoffeeStreak = Math.max(bestCoffeeStreak, run) })
 
-    // Répartition du nombre de cafés par jour (jours avec café)
-    const distMax = Math.max(1, rec.value)
+    // Répartition du nombre de cafés par jour (jours avec café, arrondi au café près)
+    const bucket = v => Math.max(1, Math.round(v))
+    const distMax = Math.max(1, Math.round(rec.value))
     const distribution = []
-    for (let n = 1; n <= distMax; n++) distribution.push({ cups: n, days: active.filter(d => d.value === n).length })
+    for (let n = 1; n <= distMax; n++) distribution.push({ cups: n, days: active.filter(d => bucket(d.value) === n).length })
 
     // Par jour de la semaine
     const wdSum = [0, 0, 0, 0, 0, 0, 0], wdAll = [0, 0, 0, 0, 0, 0, 0], wdActive = [0, 0, 0, 0, 0, 0, 0]
@@ -104,7 +127,7 @@ function compute(history, times, limit, now) {
     weekdays.forEach((w, i) => { if (w.total > 0 && (favIdx < 0 || w.avgAll > weekdays[favIdx].avgAll)) favIdx = i })
 
     // Tendances
-    const windowSum = (from, n) => { let s = 0; for (let i = 0; i < n; i++) s += val(addDays(from, i)); return s }
+    const windowSum = (from, n) => { let s = 0; for (let i = 0; i < n; i++) s += val(addDays(from, i)); return round1(s) }
     const last7 = windowSum(addDays(today, -6), 7)
     const prev7 = windowSum(addDays(today, -13), 7)
     const weekStart = addDays(today, -mondayIndex(today))
@@ -138,15 +161,18 @@ function compute(history, times, limit, now) {
                        days: col })
     }
 
-    // Horaires (enregistrés depuis l'ajout du tableau de bord)
+    // Horaires (enregistrés depuis l'ajout du tableau de bord). Une boisson pèse son équivalent café.
     const hours = new Array(24).fill(0)
     const firsts = [], lasts = []
     let timedCups = 0
-    Object.keys(times || {}).forEach(k => {
-        const list = (times[k] || []).map(toMinutes).filter(m => !isNaN(m)).sort((a, b) => a - b)
-        if (!list.length) return
-        list.forEach(m => { hours[Math.floor(m / 60) % 24]++; timedCups++ })
-        firsts.push(list[0]); lasts.push(list[list.length - 1])
+    const perDay = {}
+    const push = (k, s, w) => { const m = toMinutes(s); if (!isNaN(m)) (perDay[k] = perDay[k] || []).push({ m: m, w: w }) }
+    Object.keys(times || {}).forEach(k => (times[k] || []).forEach(s => push(k, s, 1)))
+    Object.keys(drinks).forEach(k => (drinks[k] || []).forEach(d => push(k, d.t, (Number(d.mg) || 0) / MG_PER_CUP)))
+    Object.keys(perDay).forEach(k => {
+        const list = perDay[k].sort((a, b) => a.m - b.m)
+        list.forEach(e => { hours[Math.floor(e.m / 60) % 24] += e.w; timedCups += e.w })
+        firsts.push(list[0].m); lasts.push(list[list.length - 1].m)
     })
     let peakHour = -1
     hours.forEach((n, h) => { if (n > 0 && (peakHour < 0 || n > hours[peakHour])) peakHour = h })
@@ -179,12 +205,12 @@ function compute(history, times, limit, now) {
         thisMonth: thisMonth, lastMonth: lastMonth,
         last30: last30,
         heatmap: heatmap,
-        caffeineTotalG: total * MG_PER_CUP / 1000,
-        caffeineAvgMg: Math.round(avgActive * MG_PER_CUP),
-        caffeineTodayMg: val(today) * MG_PER_CUP,
+        caffeineTotalG: totalMg / 1000,
+        caffeineAvgMg: activeDays ? Math.round(totalMg / activeDays) : 0,
+        caffeineTodayMg: Math.round(mgOf(dayKey(today))),
         mgPerCup: MG_PER_CUP,
-        timedCups: timedCups,
-        hours: hours,
+        timedCups: round1(timedCups),
+        hours: hours.map(round1),
         firstCup: firsts.length ? hhmm(avg(firsts)) : "—",
         lastCup: lasts.length ? hhmm(avg(lasts)) : "—",
         earliest: firsts.length ? hhmm(Math.min.apply(null, firsts)) : "—",

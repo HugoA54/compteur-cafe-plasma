@@ -12,20 +12,44 @@ PlasmoidItem {
 
     readonly property var history: parse(Plasmoid.configuration.history)
     readonly property var times: parse(Plasmoid.configuration.times)
+    readonly property var drinks: parse(Plasmoid.configuration.drinks)
     readonly property int limit: Plasmoid.configuration.dailyLimit
     property string today: dayKey(new Date())
-    readonly property int count: history[today] || 0
-    readonly property var stats: { root.today; return Stats.compute(history, times, limit, new Date()) }
+    // Cafés + autres boissons converties en équivalent café, par jour
+    readonly property var merged: Stats.merge(history, drinks)
+    readonly property int cups: history[today] || 0
+    readonly property var todayDrinks: drinks[today] || []
+    readonly property real count: merged[today] || 0
+    readonly property bool hasEntries: cups > 0 || todayDrinks.length > 0
+    readonly property var stats: { root.today; return Stats.compute(history, times, limit, new Date(), drinks) }
+
+    // Boissons proposées en un clic (caféine indicative)
+    readonly property var presets: [
+        { n: "Monster 50 cl", mg: 160 },
+        { n: "Red Bull 25 cl", mg: 80 },
+        { n: "Coca 33 cl", mg: 32 },
+        { n: "Thé", mg: 45 }
+    ]
 
     function parse(s) {
         try { return JSON.parse(s) || {} } catch (e) { return {} }
     }
     function dayKey(d) { return Stats.dayKey(d) }
     // L'historique est conservé en entier (quelques Ko par an) pour les stats
-    function setCount(n) {
+    function setCups(n) {
         const h = Object.assign({}, history)
         h[today] = Math.max(0, n)
         Plasmoid.configuration.history = JSON.stringify(h)
+    }
+    function setDrinks(list) {
+        const t = Object.assign({}, drinks)
+        if (list.length) t[today] = list
+        else delete t[today]
+        Plasmoid.configuration.drinks = JSON.stringify(t)
+    }
+    function clock() {
+        const d = new Date()
+        return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
     }
     // Heure de chaque café, pour les stats d'horaires
     function setTimes(list) {
@@ -34,40 +58,62 @@ PlasmoidItem {
         else delete t[today]
         Plasmoid.configuration.times = JSON.stringify(t)
     }
-    function add() {
-        const n = count + 1
-        const d = new Date()
-        setTimes((times[today] || []).concat([String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")]))
-        setCount(n)
-        bump()
-        if (n === limit + 1)
-            notify("☕ Alerte café", "C'est ton " + n + "e café aujourd'hui. Pose cette tasse doucement…")
-        else if (n === limit + 4)
-            notify("☕☕☕ Alerte rouge", n + " cafés. Tu entends les couleurs maintenant ?")
+    // Prévient au moment où on franchit un seuil (une Monster peut en sauter plusieurs)
+    function warn(before, after) {
+        if (before < limit + 4 && after >= limit + 4)
+            notify("☕☕☕ Alerte rouge", fmt(after) + " cafés. Tu entends les couleurs maintenant ?")
+        else if (before <= limit && after > limit)
+            notify("☕ Alerte café", (Number.isInteger(after) ? "C'est ton " + after + "e café aujourd'hui."
+                                                              : "Ça fait " + fmt(after) + " cafés aujourd'hui.")
+                                    + " Pose cette tasse doucement…")
     }
+    function add() {
+        const before = count
+        setTimes((times[today] || []).concat([clock()]))
+        setCups(cups + 1)
+        bump("+1")
+        warn(before, count)
+    }
+    function addDrink(name, mg) {
+        mg = Math.round(Number(mg))
+        if (!(mg > 0)) return
+        const before = count
+        setDrinks(todayDrinks.concat([{ t: clock(), mg: mg, n: name || "Autre", after: cups }]))
+        bump("+" + fmt(Stats.mgToCups(mg)))
+        warn(before, count)
+    }
+    function removeDrink(i) {
+        setDrinks(todayDrinks.filter((d, j) => j !== i))
+    }
+    // Annule le dernier ajout : café ou boisson, selon ce qui est venu en dernier
     function remove() {
-        if (count === 0) return
-        setTimes((times[today] || []).slice(0, -1))
-        setCount(count - 1)
+        const last = todayDrinks[todayDrinks.length - 1]
+        if (last && (cups === 0 || last.after >= cups)) {
+            removeDrink(todayDrinks.length - 1)
+        } else if (cups > 0) {
+            setTimes((times[today] || []).slice(0, -1))
+            setCups(cups - 1)
+        }
     }
     function reset() {
         setTimes([])
-        setCount(0)
+        setDrinks([])
+        setCups(0)
     }
     function fmt(x) {
         const r = Math.round(x * 10) / 10
         return r.toLocaleString(Qt.locale(), "f", r % 1 === 0 ? 0 : 1)
     }
-    function plural(n, word) { return n + " " + word + (n > 1 ? "s" : "") }
+    function plural(n, word) { return fmt(n) + " " + word + (n >= 2 ? "s" : "") }
 
-    signal bump()
+    signal bump(string label)
 
     function message(n) {
         if (n === 0) return "Pas encore de café ? Courageux."
-        if (n === 1) return "La journée peut commencer ☀️"
-        if (n === 2) return "Ça carbure !"
+        if (n <= 1) return "La journée peut commencer ☀️"
+        if (n <= 2) return "Ça carbure !"
         if (n < limit) return "Tu vibres un peu là…"
-        if (n === limit) return "Limite atteinte. On s'arrête là ?"
+        if (n <= limit) return "Limite atteinte. On s'arrête là ?"
         if (n <= limit + 2) return "⚠️ Tes mains tremblent. Pose ce café."
         if (n <= limit + 5) return "Tu vois les sons maintenant ?"
         return "Le café coule dans tes veines 🩸"
@@ -94,26 +140,26 @@ PlasmoidItem {
         for (let i = 6; i >= 0; i--) {
             const d = new Date(Date.now() - i * 86400000)
             const k = dayKey(d)
-            out.push({ label: i === 0 ? "Auj." : days[d.getDay()], value: history[k] || 0, isToday: i === 0 })
+            out.push({ label: i === 0 ? "Auj." : days[d.getDay()], value: merged[k] || 0, isToday: i === 0 })
         }
         return out
     }
-    readonly property int weekTotal: week.reduce((a, d) => a + d.value, 0)
-    readonly property int record: {
+    readonly property real weekTotal: Math.round(week.reduce((a, d) => a + d.value, 0) * 10) / 10
+    readonly property real record: {
         let m = 0
-        for (const k in history) m = Math.max(m, history[k])
+        for (const k in merged) m = Math.max(m, merged[k])
         return m
     }
 
     Plasmoid.icon: "coffee"
-    toolTipMainText: "☕ " + count + (count > 1 ? " cafés" : " café") + " aujourd'hui"
-    toolTipSubText: message(count) + "\nClic : +1 café · Clic molette : −1"
+    toolTipMainText: "☕ " + plural(count, "café") + " aujourd'hui"
+    toolTipSubText: message(count) + "\nClic : +1 café · Clic molette : annuler le dernier ajout"
 
     Plasmoid.contextualActions: [
         PlasmaCore.Action {
-            text: "Retirer un café"
+            text: "Annuler le dernier ajout"
             icon.name: "list-remove"
-            enabled: root.count > 0
+            enabled: root.hasEntries
             onTriggered: root.remove()
         },
         PlasmaCore.Action {
@@ -144,7 +190,8 @@ PlasmoidItem {
 
         Connections {
             target: root
-            function onBump() {
+            function onBump(label) {
+                plusOne.text = label
                 cupAnim.restart()
                 plusOne.y = 0
                 plusAnim.restart()
@@ -180,7 +227,7 @@ PlasmoidItem {
             }
             PlasmaComponents.Label {
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.count
+                text: root.fmt(root.count)
                 font.bold: true
                 font.features: { "tnum": 1 }
                 color: compact.over ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
@@ -425,84 +472,168 @@ PlasmoidItem {
             currentIndex: tabs.currentIndex
 
             // ── Onglet « Aujourd'hui »
-            ColumnLayout {
-                spacing: Kirigami.Units.smallSpacing
+            PlasmaComponents.ScrollView {
+                id: todayView
+                contentWidth: availableWidth
 
-                RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.topMargin: Kirigami.Units.largeSpacing
-                    spacing: Kirigami.Units.largeSpacing
-                    Text {
-                        text: "☕"
-                        font.family: "Noto Color Emoji"
-                        font.pixelSize: Kirigami.Units.gridUnit * 2.5
-                    }
-                    Kirigami.Heading {
-                        text: "× " + root.count
-                        level: 1
-                        font.pixelSize: Kirigami.Units.gridUnit * 2.2
-                        color: root.count > root.limit ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-                    }
-                }
-                PlasmaComponents.Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: root.message(root.count)
-                    opacity: 0.8
-                }
-                RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.topMargin: Kirigami.Units.smallSpacing
-                    PlasmaComponents.Button {
-                        icon.name: "list-remove"
-                        text: "−1"
-                        enabled: root.count > 0
-                        onClicked: root.remove()
-                    }
-                    PlasmaComponents.Button {
-                        icon.name: "list-add"
-                        text: "Un café !"
-                        onClicked: root.add()
-                    }
-                }
+                ColumnLayout {
+                    width: todayView.availableWidth
+                    spacing: Kirigami.Units.smallSpacing
 
-                Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing }
-
-                PlasmaComponents.Label {
-                    text: "7 derniers jours"
-                    font.bold: true
-                }
-                Bars {
-                    model: root.week.map(d => ({
-                        value: d.value, axis: d.label, strong: d.isToday, over: d.value > root.limit,
-                        tip: root.plural(d.value, "café")
-                    }))
-                    maxVal: Math.max(root.limit + 1, ...root.week.map(d => d.value))
-                    refs: [{ value: root.limit, label: "limite " + root.limit, color: Kirigami.Theme.negativeTextColor }]
-                }
-
-                GridLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Kirigami.Units.smallSpacing
-                    columns: 2
-                    PlasmaComponents.Label { text: "Total de la semaine"; opacity: 0.7; Layout.fillWidth: true }
-                    PlasmaComponents.Label { text: root.weekTotal + " ☕"; Layout.alignment: Qt.AlignRight }
-                    PlasmaComponents.Label { text: "Moyenne par jour (sans les 0)"; opacity: 0.7 }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: Kirigami.Units.largeSpacing
+                        spacing: Kirigami.Units.largeSpacing
+                        Text {
+                            text: "☕"
+                            font.family: "Noto Color Emoji"
+                            font.pixelSize: Kirigami.Units.gridUnit * 2.5
+                        }
+                        Kirigami.Heading {
+                            text: "× " + root.fmt(root.count)
+                            level: 1
+                            font.pixelSize: Kirigami.Units.gridUnit * 2.2
+                            color: root.count > root.limit ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                        }
+                    }
                     PlasmaComponents.Label {
-                        readonly property int active: root.week.filter(d => d.value > 0).length
-                        text: active ? root.fmt(root.weekTotal / active) : "—"
-                        Layout.alignment: Qt.AlignRight
+                        Layout.alignment: Qt.AlignHCenter
+                        text: root.message(root.count)
+                        opacity: 0.8
                     }
-                    PlasmaComponents.Label { text: "Record"; opacity: 0.7 }
-                    PlasmaComponents.Label { text: root.record + " ☕ en un jour"; Layout.alignment: Qt.AlignRight }
-                    PlasmaComponents.Label { text: "Limite par jour"; opacity: 0.7 }
-                    PlasmaComponents.SpinBox {
-                        Layout.alignment: Qt.AlignRight
-                        from: 1; to: 15
-                        value: root.limit
-                        onValueModified: Plasmoid.configuration.dailyLimit = value
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: Kirigami.Units.smallSpacing
+                        PlasmaComponents.Button {
+                            icon.name: "edit-undo"
+                            text: "Annuler"
+                            enabled: root.hasEntries
+                            onClicked: root.remove()
+                            PlasmaComponents.ToolTip.text: "Retire le dernier café ou la dernière boisson ajoutée"
+                            PlasmaComponents.ToolTip.visible: hovered
+                        }
+                        PlasmaComponents.Button {
+                            icon.name: "list-add"
+                            text: "Un café !"
+                            onClicked: root.add()
+                        }
+                    }
+
+                    Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing }
+
+                    PlasmaComponents.Label {
+                        text: "Autre boisson caféinée"
+                        font.bold: true
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        Repeater {
+                            model: root.presets
+                            delegate: PlasmaComponents.Button {
+                                text: modelData.n + " · " + modelData.mg + " mg"
+                                onClicked: root.addDrink(modelData.n, modelData.mg)
+                                PlasmaComponents.ToolTip.text: "≈ " + root.plural(Stats.mgToCups(modelData.mg), "café")
+                                PlasmaComponents.ToolTip.visible: hovered
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        PlasmaComponents.TextField {
+                            id: drinkName
+                            Layout.fillWidth: true
+                            placeholderText: "Nom (facultatif)"
+                            onAccepted: addCustom.clicked()
+                        }
+                        PlasmaComponents.SpinBox {
+                            id: mgBox
+                            from: 1; to: 1000; stepSize: 10
+                            value: 100
+                            editable: true
+                            textFromValue: (v) => v + " mg"
+                            valueFromText: (t) => parseInt(t) || 0
+                        }
+                        PlasmaComponents.Button {
+                            id: addCustom
+                            icon.name: "list-add"
+                            text: "Ajouter"
+                            onClicked: {
+                                root.addDrink(drinkName.text.trim(), mgBox.value)
+                                drinkName.text = ""
+                            }
+                        }
+                    }
+                    PlasmaComponents.Label {
+                        Layout.fillWidth: true
+                        text: mgBox.value + " mg ≈ " + root.plural(Stats.mgToCups(mgBox.value), "café")
+                              + " (" + Stats.mgPerCup() + " mg = 1 café)"
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        opacity: 0.6
+                    }
+                    Repeater {
+                        model: root.todayDrinks
+                        delegate: RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Kirigami.Units.smallSpacing
+                            PlasmaComponents.Label {
+                                Layout.fillWidth: true
+                                text: modelData.t + "  " + modelData.n
+                                elide: Text.ElideRight
+                            }
+                            PlasmaComponents.Label {
+                                text: modelData.mg + " mg ≈ " + root.plural(Stats.mgToCups(modelData.mg), "café")
+                                opacity: 0.7
+                                font.features: { "tnum": 1 }
+                            }
+                            PlasmaComponents.ToolButton {
+                                icon.name: "edit-delete"
+                                onClicked: root.removeDrink(index)
+                                PlasmaComponents.ToolTip.text: "Supprimer"
+                                PlasmaComponents.ToolTip.visible: hovered
+                            }
+                        }
+                    }
+
+                    Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing }
+
+                    PlasmaComponents.Label {
+                        text: "7 derniers jours"
+                        font.bold: true
+                    }
+                    Bars {
+                        model: root.week.map(d => ({
+                            value: d.value, axis: d.label, strong: d.isToday, over: d.value > root.limit,
+                            tip: root.plural(d.value, "café")
+                        }))
+                        maxVal: Math.max(root.limit + 1, ...root.week.map(d => d.value))
+                        refs: [{ value: root.limit, label: "limite " + root.limit, color: Kirigami.Theme.negativeTextColor }]
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: Kirigami.Units.smallSpacing
+                        columns: 2
+                        PlasmaComponents.Label { text: "Total de la semaine"; opacity: 0.7; Layout.fillWidth: true }
+                        PlasmaComponents.Label { text: root.fmt(root.weekTotal) + " ☕"; Layout.alignment: Qt.AlignRight }
+                        PlasmaComponents.Label { text: "Moyenne par jour (sans les 0)"; opacity: 0.7 }
+                        PlasmaComponents.Label {
+                            readonly property int active: root.week.filter(d => d.value > 0).length
+                            text: active ? root.fmt(root.weekTotal / active) : "—"
+                            Layout.alignment: Qt.AlignRight
+                        }
+                        PlasmaComponents.Label { text: "Record"; opacity: 0.7 }
+                        PlasmaComponents.Label { text: root.fmt(root.record) + " ☕ en un jour"; Layout.alignment: Qt.AlignRight }
+                        PlasmaComponents.Label { text: "Limite par jour"; opacity: 0.7 }
+                        PlasmaComponents.SpinBox {
+                            Layout.alignment: Qt.AlignRight
+                            from: 1; to: 15
+                            value: root.limit
+                            onValueModified: Plasmoid.configuration.dailyLimit = value
+                        }
                     }
                 }
-                Item { Layout.fillHeight: true }
             }
 
             // ── Onglet « Statistiques »
@@ -545,7 +676,7 @@ PlasmoidItem {
                             rowSpacing: Kirigami.Units.smallSpacing
                             StatCard {
                                 title: "Total"
-                                value: root.stats.total + " ☕"
+                                value: root.fmt(root.stats.total) + " ☕"
                                 sub: "≈ " + root.fmt(root.stats.caffeineTotalG) + " g de caféine"
                             }
                             StatCard {
@@ -779,7 +910,7 @@ PlasmoidItem {
                             rowSpacing: Kirigami.Units.smallSpacing
                             StatCard { title: "1er café (moyenne)"; value: root.stats.firstCup; sub: "le plus tôt : " + root.stats.earliest }
                             StatCard { title: "Dernier café (moyenne)"; value: root.stats.lastCup; sub: "le plus tard : " + root.stats.latest }
-                            StatCard { title: "Heure de pointe"; value: root.stats.peakHour; sub: "sur " + root.plural(root.stats.timedCups, "café") + " horodaté" + (root.stats.timedCups > 1 ? "s" : "") }
+                            StatCard { title: "Heure de pointe"; value: root.stats.peakHour; sub: "sur " + root.plural(root.stats.timedCups, "café") + " horodaté" + (root.stats.timedCups >= 2 ? "s" : "") }
                         }
                         Bars {
                             visible: root.stats.timedCups > 0
@@ -808,7 +939,7 @@ PlasmoidItem {
                         PlasmaComponents.Label {
                             Layout.fillWidth: true
                             Layout.bottomMargin: Kirigami.Units.largeSpacing
-                            text: "Estimation à " + root.stats.mgPerCup + " mg par café."
+                            text: "Estimation à " + root.stats.mgPerCup + " mg par café ; les autres boissons comptent pour leur caféine réelle."
                             font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                             opacity: 0.5
                         }
