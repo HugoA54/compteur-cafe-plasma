@@ -53,6 +53,11 @@ PlasmoidItem {
         setTimes([])
         setCount(0)
     }
+    function fmt(x) {
+        const r = Math.round(x * 10) / 10
+        return r.toLocaleString(Qt.locale(), "f", r % 1 === 0 ? 0 : 1)
+    }
+    function plural(n, word) { return n + " " + word + (n > 1 ? "s" : "") }
 
     signal bump()
 
@@ -200,11 +205,107 @@ PlasmoidItem {
         }
     }
 
+    // Histogramme vertical. model : [{ value, axis, tip, over, strong, off }]
+    component Bars: ColumnLayout {
+        id: barsRoot
+        property var model: []
+        property real maxVal: 1
+        property var refs: []   // [{ value, label, color }] : lignes de repère étiquetées
+        Layout.fillWidth: true
+        spacing: 2
+
+        Item {
+            id: plot
+            Layout.fillWidth: true
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 5.5
+
+            RowLayout {
+                anchors.fill: parent
+                spacing: 2
+                Repeater {
+                    model: barsRoot.model
+                    delegate: Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Math.max(2, Math.min(parent.width, Kirigami.Units.gridUnit * 1.2))
+                            height: modelData.value > 0 ? Math.max(3, plot.height * modelData.value / barsRoot.maxVal) : 1
+                            radius: Math.min(3, width / 2)
+                            color: modelData.off ? "transparent"
+                                 : modelData.value === 0 ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.25)
+                                 : modelData.over ? Kirigami.Theme.negativeTextColor
+                                 : Kirigami.Theme.highlightColor
+                            opacity: modelData.strong || modelData.over ? 1 : 0.65
+                            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                        }
+                        MouseArea {
+                            id: barHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                        }
+                        PlasmaComponents.ToolTip {
+                            visible: barHover.containsMouse && !modelData.off
+                            text: modelData.tip
+                            delay: 0
+                        }
+                    }
+                }
+            }
+
+            Repeater {
+                model: barsRoot.refs
+                delegate: Item {
+                    visible: modelData.value > 0
+                    width: plot.width
+                    y: plot.height * (1 - modelData.value / barsRoot.maxVal)
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: modelData.color
+                        opacity: 0.8
+                    }
+                    PlasmaComponents.Label {
+                        x: modelData.left ? 0 : parent.width - width
+                        anchors.bottom: parent.top
+                        text: modelData.label
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        opacity: 0.8
+                    }
+                }
+            }
+        }
+        Rectangle {   // ligne de base
+            Layout.fillWidth: true
+            height: 1
+            color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.3)
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 2
+            Repeater {
+                model: barsRoot.model
+                delegate: Item {
+                    Layout.fillWidth: true
+                    implicitHeight: axisLabel.implicitHeight
+                    PlasmaComponents.Label {
+                        id: axisLabel
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: modelData.axis || ""
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font.bold: !!modelData.strong
+                        opacity: 0.7
+                    }
+                }
+            }
+        }
+    }
+
     fullRepresentation: ColumnLayout {
         Layout.preferredWidth: Kirigami.Units.gridUnit * 18
         Layout.minimumWidth: Kirigami.Units.gridUnit * 15
         spacing: Kirigami.Units.smallSpacing
-
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: Kirigami.Units.largeSpacing
@@ -248,58 +349,27 @@ PlasmoidItem {
             text: "7 derniers jours"
             font.bold: true
         }
-        RowLayout {
-            id: chart
-            Layout.fillWidth: true
-            Layout.preferredHeight: Kirigami.Units.gridUnit * 5
-            spacing: Kirigami.Units.smallSpacing
-            readonly property int maxVal: Math.max(root.limit, ...root.week.map(d => d.value))
-
-            Repeater {
-                model: root.week
-                delegate: ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 2
-                    PlasmaComponents.Label {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: modelData.value || ""
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
-                        opacity: 0.8
-                    }
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: Math.min(parent.width, Kirigami.Units.gridUnit * 1.4)
-                            height: Math.max(2, parent.height * modelData.value / chart.maxVal)
-                            radius: 3
-                            color: modelData.value > root.limit ? Kirigami.Theme.negativeTextColor
-                                 : modelData.isToday ? Kirigami.Theme.highlightColor
-                                 : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.3)
-                            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                        }
-                    }
-                    PlasmaComponents.Label {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: modelData.label
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
-                        font.bold: modelData.isToday
-                    }
-                }
-            }
+        Bars {
+            model: root.week.map(d => ({
+                value: d.value, axis: d.label, strong: d.isToday, over: d.value > root.limit,
+                tip: root.plural(d.value, "café")
+            }))
+            maxVal: Math.max(root.limit + 1, ...root.week.map(d => d.value))
+            refs: [{ value: root.limit, label: "limite " + root.limit, color: Kirigami.Theme.negativeTextColor }]
         }
 
         GridLayout {
             Layout.fillWidth: true
             Layout.topMargin: Kirigami.Units.smallSpacing
             columns: 2
-            PlasmaComponents.Label { text: "Total de la semaine"; opacity: 0.7 }
+            PlasmaComponents.Label { text: "Total de la semaine"; opacity: 0.7; Layout.fillWidth: true }
             PlasmaComponents.Label { text: root.weekTotal + " ☕"; Layout.alignment: Qt.AlignRight }
-            PlasmaComponents.Label { text: "Moyenne par jour"; opacity: 0.7 }
-            PlasmaComponents.Label { text: (root.weekTotal / 7).toFixed(1); Layout.alignment: Qt.AlignRight }
+            PlasmaComponents.Label { text: "Moyenne par jour (sans les 0)"; opacity: 0.7 }
+            PlasmaComponents.Label {
+                readonly property int active: root.week.filter(d => d.value > 0).length
+                text: active ? root.fmt(root.weekTotal / active) : "—"
+                Layout.alignment: Qt.AlignRight
+            }
             PlasmaComponents.Label { text: "Record"; opacity: 0.7 }
             PlasmaComponents.Label { text: root.record + " ☕ en un jour"; Layout.alignment: Qt.AlignRight }
             PlasmaComponents.Label { text: "Limite par jour"; opacity: 0.7 }
