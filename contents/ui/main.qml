@@ -11,6 +11,7 @@ PlasmoidItem {
     id: root
 
     readonly property var history: parse(Plasmoid.configuration.history)
+    readonly property var times: parse(Plasmoid.configuration.times)
     readonly property int limit: Plasmoid.configuration.dailyLimit
     property string today: dayKey(new Date())
     readonly property int count: history[today] || 0
@@ -25,8 +26,17 @@ PlasmoidItem {
         h[today] = Math.max(0, n)
         Plasmoid.configuration.history = JSON.stringify(h)
     }
+    // Heure de chaque café, pour les stats d'horaires
+    function setTimes(list) {
+        const t = Object.assign({}, times)
+        if (list.length) t[today] = list
+        else delete t[today]
+        Plasmoid.configuration.times = JSON.stringify(t)
+    }
     function add() {
         const n = count + 1
+        const d = new Date()
+        setTimes((times[today] || []).concat([String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")]))
         setCount(n)
         bump()
         if (n === limit + 1)
@@ -34,7 +44,15 @@ PlasmoidItem {
         else if (n === limit + 4)
             notify("☕☕☕ Alerte rouge", n + " cafés. Tu entends les couleurs maintenant ?")
     }
-    function remove() { if (count > 0) setCount(count - 1) }
+    function remove() {
+        if (count === 0) return
+        setTimes((times[today] || []).slice(0, -1))
+        setCount(count - 1)
+    }
+    function reset() {
+        setTimes([])
+        setCount(0)
+    }
 
     signal bump()
 
@@ -100,7 +118,7 @@ PlasmoidItem {
         PlasmaCore.Action {
             text: "Remettre à zéro aujourd'hui"
             icon.name: "edit-reset"
-            onTriggered: root.setCount(0)
+            onTriggered: root.reset()
         }
     ]
 

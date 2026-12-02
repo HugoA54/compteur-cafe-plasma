@@ -7,6 +7,9 @@
     <entry name="history" type="String">
       <default>{}</default>
     </entry>
+    <entry name="times" type="String">
+      <default>{}</default>
+    </entry>
     <entry name="dailyLimit" type="Int">
       <default>4</default>
     </entry>
