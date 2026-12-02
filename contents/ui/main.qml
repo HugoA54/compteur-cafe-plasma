@@ -529,6 +529,36 @@ PlasmoidItem {
                                 sub: root.stats.overPct + " % des jours (limite : " + root.stats.limit + ")"
                             }
                         }
+
+                        SectionTitle { text: "Tendances" }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: Kirigami.Units.smallSpacing
+                            rowSpacing: Kirigami.Units.smallSpacing
+                            StatCard {
+                                title: "7 derniers jours"
+                                value: root.plural(root.stats.last7, "café")
+                                sub: root.stats.trend7 === null ? "rien les 7 jours d'avant"
+                                   : root.stats.trend7 === 0 ? "= pareil que les 7 jours d'avant"
+                                   : (root.stats.trend7 > 0 ? "↑ +" : "↓ ") + root.stats.trend7 + " % vs 7 jours d'avant (" + root.stats.prev7 + ")"
+                            }
+                            StatCard {
+                                title: "Cette semaine"
+                                value: root.plural(root.stats.thisWeek, "café")
+                                sub: "semaine dernière : " + root.stats.lastWeek
+                            }
+                            StatCard {
+                                title: "Ce mois-ci"
+                                value: root.plural(root.stats.thisMonth, "café")
+                                sub: "mois dernier : " + root.stats.lastMonth
+                            }
+                            StatCard {
+                                title: "Jour le plus caféiné"
+                                value: root.stats.favouriteDay
+                                sub: "en moyenne, jours à 0 inclus"
+                            }
+                        }
                     }
                 }
             }
