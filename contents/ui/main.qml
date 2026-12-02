@@ -19,12 +19,10 @@ PlasmoidItem {
         try { return JSON.parse(s) || {} } catch (e) { return {} }
     }
     function dayKey(d) { return Stats.dayKey(d) }
+    // L'historique est conservé en entier (quelques Ko par an) pour les stats
     function setCount(n) {
         const h = Object.assign({}, history)
         h[today] = Math.max(0, n)
-        // On garde seulement les 90 derniers jours
-        const cutoff = dayKey(new Date(Date.now() - 90 * 86400000))
-        for (const k in h) if (k < cutoff) delete h[k]
         Plasmoid.configuration.history = JSON.stringify(h)
     }
     function add() {
