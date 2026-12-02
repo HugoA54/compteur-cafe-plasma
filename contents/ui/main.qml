@@ -573,6 +573,106 @@ PlasmoidItem {
                                 { value: root.stats.avgActive, label: "moy. " + root.fmt(root.stats.avgActive), color: Kirigami.Theme.textColor, left: true }
                             ]
                         }
+
+                        SectionTitle { text: "Calendrier" }
+                        Item {
+                            id: heat
+                            Layout.fillWidth: true
+                            readonly property real gap: 2
+                            readonly property real labelW: Kirigami.Units.gridUnit * 1.6
+                            readonly property int weeks: (root.stats.heatmap || []).length
+                            readonly property real cell: weeks ? Math.min(Kirigami.Units.gridUnit * 1.1, (width - labelW) / weeks - gap) : 0
+                            implicitHeight: heatGrid.implicitHeight
+
+                            Column {
+                                id: heatGrid
+                                spacing: heat.gap
+                                Row {
+                                    x: heat.labelW
+                                    spacing: heat.gap
+                                    Repeater {
+                                        model: root.stats.heatmap || []
+                                        delegate: Item {
+                                            width: heat.cell
+                                            height: monthLabel.implicitHeight
+                                            PlasmaComponents.Label {
+                                                id: monthLabel
+                                                text: modelData.month
+                                                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                                                opacity: 0.7
+                                            }
+                                        }
+                                    }
+                                }
+                                Row {
+                                    spacing: 0
+                                    Column {
+                                        width: heat.labelW
+                                        spacing: heat.gap
+                                        Repeater {
+                                            model: ["Lun", "", "Mer", "", "Ven", "", "Dim"]
+                                            delegate: Item {
+                                                width: heat.labelW
+                                                height: heat.cell
+                                                PlasmaComponents.Label {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: modelData
+                                                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                                                    opacity: 0.7
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Row {
+                                        spacing: heat.gap
+                                        Repeater {
+                                            model: root.stats.heatmap || []
+                                            delegate: Column {
+                                                spacing: heat.gap
+                                                Repeater {
+                                                    model: modelData.days
+                                                    delegate: Rectangle {
+                                                        width: heat.cell
+                                                        height: heat.cell
+                                                        radius: 3
+                                                        readonly property var d: modelData
+                                                        color: d.state !== "tracked" ? "transparent"
+                                                             : d.value === 0 ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.08)
+                                                             : d.value > root.stats.limit ? Kirigami.Theme.negativeTextColor
+                                                             : Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b,
+                                                                       0.3 + 0.7 * d.value / root.stats.limit)
+                                                        border.width: d.state === "untracked" ? 1 : 0
+                                                        border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.08)
+                                                        MouseArea { id: cellHover; anchors.fill: parent; hoverEnabled: true }
+                                                        PlasmaComponents.ToolTip {
+                                                            visible: cellHover.containsMouse && d.state !== "future"
+                                                            text: d.label + " : " + (d.state === "untracked" ? "pas suivi" : root.plural(d.value, "café"))
+                                                            delay: 0
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        RowLayout {   // légende du calendrier
+                            Layout.alignment: Qt.AlignRight
+                            spacing: 3
+                            PlasmaComponents.Label { text: "0"; font.pixelSize: Kirigami.Theme.smallFont.pixelSize; opacity: 0.7 }
+                            Repeater {
+                                model: [0, 0.25, 0.5, 0.75, 1]
+                                delegate: Rectangle {
+                                    width: Kirigami.Units.gridUnit * 0.7; height: width; radius: 2
+                                    color: modelData === 0 ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.08)
+                                         : Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.3 + 0.7 * modelData)
+                                }
+                            }
+                            PlasmaComponents.Label { text: root.stats.limit + "   "; font.pixelSize: Kirigami.Theme.smallFont.pixelSize; opacity: 0.7 }
+                            Rectangle { width: Kirigami.Units.gridUnit * 0.7; height: width; radius: 2; color: Kirigami.Theme.negativeTextColor }
+                            PlasmaComponents.Label { text: "au-dessus de la limite"; font.pixelSize: Kirigami.Theme.smallFont.pixelSize; opacity: 0.7 }
+                        }
                     }
                 }
             }
