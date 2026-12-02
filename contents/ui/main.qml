@@ -762,6 +762,33 @@ PlasmoidItem {
                                 sub: "record : " + root.plural(root.stats.bestOk, "jour")
                             }
                         }
+
+                        SectionTitle { text: "Horaires" }
+                        PlasmaComponents.Label {
+                            Layout.fillWidth: true
+                            visible: root.stats.timedCups === 0
+                            text: "L'heure de chaque café est enregistrée à partir de maintenant. Reviens dans quelques jours pour voir à quelle heure tu bois ton premier et ton dernier café."
+                            wrapMode: Text.WordWrap
+                            opacity: 0.6
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            visible: root.stats.timedCups > 0
+                            columns: statsView.cols
+                            columnSpacing: Kirigami.Units.smallSpacing
+                            rowSpacing: Kirigami.Units.smallSpacing
+                            StatCard { title: "1er café (moyenne)"; value: root.stats.firstCup; sub: "le plus tôt : " + root.stats.earliest }
+                            StatCard { title: "Dernier café (moyenne)"; value: root.stats.lastCup; sub: "le plus tard : " + root.stats.latest }
+                            StatCard { title: "Heure de pointe"; value: root.stats.peakHour; sub: "sur " + root.plural(root.stats.timedCups, "café") + " horodaté" + (root.stats.timedCups > 1 ? "s" : "") }
+                        }
+                        Bars {
+                            visible: root.stats.timedCups > 0
+                            model: (root.stats.hours || []).map((n, h) => ({
+                                value: n, axis: h % 3 === 0 ? h + "h" : "",
+                                tip: h + "h–" + (h + 1) + "h : " + root.plural(n, "café")
+                            }))
+                            maxVal: Math.max(1, ...(root.stats.hours || []))
+                        }
                     }
                 }
             }
