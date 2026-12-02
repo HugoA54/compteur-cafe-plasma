@@ -5,6 +5,7 @@ import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.components as PlasmaComponents
 import org.kde.plasma.plasma5support as P5Support
 import org.kde.kirigami as Kirigami
+import "stats.js" as Stats
 
 PlasmoidItem {
     id: root
@@ -17,9 +18,7 @@ PlasmoidItem {
     function parse(s) {
         try { return JSON.parse(s) || {} } catch (e) { return {} }
     }
-    function dayKey(d) {
-        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0")
-    }
+    function dayKey(d) { return Stats.dayKey(d) }
     function setCount(n) {
         const h = Object.assign({}, history)
         h[today] = Math.max(0, n)
