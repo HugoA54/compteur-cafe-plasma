@@ -789,6 +789,29 @@ PlasmoidItem {
                             }))
                             maxVal: Math.max(1, ...(root.stats.hours || []))
                         }
+
+                        SectionTitle { text: "Caféine" }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: statsView.cols
+                            columnSpacing: Kirigami.Units.smallSpacing
+                            rowSpacing: Kirigami.Units.smallSpacing
+                            StatCard {
+                                title: "Aujourd'hui"
+                                value: "≈ " + root.stats.caffeineTodayMg + " mg"
+                                valueColor: root.stats.caffeineTodayMg > 400 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                                sub: root.stats.caffeineTodayMg > 400 ? "au-dessus des 400 mg/jour conseillés" : "repère : 400 mg/jour max"
+                            }
+                            StatCard { title: "Moyenne par jour"; value: "≈ " + root.stats.caffeineAvgMg + " mg"; sub: "jours avec café" }
+                            StatCard { title: "Depuis le début"; value: "≈ " + root.fmt(root.stats.caffeineTotalG) + " g"; sub: "de caféine au total" }
+                        }
+                        PlasmaComponents.Label {
+                            Layout.fillWidth: true
+                            Layout.bottomMargin: Kirigami.Units.largeSpacing
+                            text: "Estimation à " + root.stats.mgPerCup + " mg par café."
+                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                            opacity: 0.5
+                        }
                     }
                 }
             }
