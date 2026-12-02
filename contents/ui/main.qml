@@ -353,6 +353,52 @@ PlasmoidItem {
         }
     }
 
+    // Barres horizontales. model : [{ label, value, text, tip }]
+    component HBars: ColumnLayout {
+        id: hbarsRoot
+        property var model: []
+        property real maxVal: 1
+        Layout.fillWidth: true
+        spacing: 3
+        Repeater {
+            model: hbarsRoot.model
+            delegate: RowLayout {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+                PlasmaComponents.Label {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 4
+                    text: modelData.label
+                    opacity: 0.8
+                    elide: Text.ElideRight
+                }
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: Kirigami.Units.gridUnit * 0.75
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 3
+                        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
+                    }
+                    Rectangle {
+                        height: parent.height
+                        width: modelData.value > 0 ? Math.max(4, parent.width * modelData.value / hbarsRoot.maxVal) : 0
+                        radius: 3
+                        color: Kirigami.Theme.highlightColor
+                        Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                    }
+                    MouseArea { id: hHover; anchors.fill: parent; hoverEnabled: true }
+                    PlasmaComponents.ToolTip { visible: hHover.containsMouse && !!modelData.tip; text: modelData.tip || ""; delay: 0 }
+                }
+                PlasmaComponents.Label {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 3.5
+                    horizontalAlignment: Text.AlignRight
+                    text: modelData.text
+                    font.features: { "tnum": 1 }
+                }
+            }
+        }
+    }
+
     // ───────────── Popup ─────────────
 
     property int page: 0
@@ -672,6 +718,31 @@ PlasmoidItem {
                             PlasmaComponents.Label { text: root.stats.limit + "   "; font.pixelSize: Kirigami.Theme.smallFont.pixelSize; opacity: 0.7 }
                             Rectangle { width: Kirigami.Units.gridUnit * 0.7; height: width; radius: 2; color: Kirigami.Theme.negativeTextColor }
                             PlasmaComponents.Label { text: "au-dessus de la limite"; font.pixelSize: Kirigami.Theme.smallFont.pixelSize; opacity: 0.7 }
+                        }
+
+                        SectionTitle { text: "Par jour de la semaine" }
+                        PlasmaComponents.Label {
+                            Layout.fillWidth: true
+                            text: "Moyenne de cafés par jour, jours à 0 inclus (survole pour la moyenne sans les 0)"
+                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                            opacity: 0.6
+                            wrapMode: Text.WordWrap
+                        }
+                        HBars {
+                            model: (root.stats.weekdays || []).map(w => ({
+                                label: w.label, value: w.avgAll, text: root.fmt(w.avgAll),
+                                tip: "Sans les jours à 0 : " + root.fmt(w.avg) + " · total : " + w.total
+                            }))
+                            maxVal: Math.max(1, ...(root.stats.weekdays || []).map(w => w.avgAll))
+                        }
+
+                        SectionTitle { text: "Combien par jour ?" }
+                        HBars {
+                            model: (root.stats.distribution || []).map(d => ({
+                                label: root.plural(d.cups, "café"), value: d.days, text: root.plural(d.days, "jour"),
+                                tip: Math.round(d.days / Math.max(1, root.stats.activeDays) * 100) + " % des jours avec café"
+                            }))
+                            maxVal: Math.max(1, ...(root.stats.distribution || []).map(d => d.days))
                         }
                     }
                 }
