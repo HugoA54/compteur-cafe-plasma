@@ -559,6 +559,20 @@ PlasmoidItem {
                                 sub: "en moyenne, jours à 0 inclus"
                             }
                         }
+
+                        SectionTitle { text: "30 derniers jours" }
+                        Bars {
+                            model: (root.stats.last30 || []).map((d, i) => ({
+                                value: d.value, off: !d.tracked, strong: d.isToday, over: d.value > root.stats.limit,
+                                axis: ((29 - i) % 7 === 3) ? d.label : "",
+                                tip: d.weekday + " " + d.label + " : " + root.plural(d.value, "café")
+                            }))
+                            maxVal: Math.max(root.stats.limit + 1, ...(root.stats.last30 || []).map(d => d.value))
+                            refs: [
+                                { value: root.stats.limit, label: "limite " + root.stats.limit, color: Kirigami.Theme.negativeTextColor },
+                                { value: root.stats.avgActive, label: "moy. " + root.fmt(root.stats.avgActive), color: Kirigami.Theme.textColor, left: true }
+                            ]
+                        }
                     }
                 }
             }
